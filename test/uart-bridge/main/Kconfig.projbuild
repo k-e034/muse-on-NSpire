@@ -1,0 +1,14 @@
+menu "Probe settings"
+    config PROBE_VID
+        hex "USB vendor ID"
+        default 0x303A
+    config PROBE_PID
+        hex "USB product ID"
+        default 0x4001
+    config PROBE_MANUFACTURER
+        string "Manufacturer string"
+        default "Espressif"
+    config PROBE_PRODUCT
+        string "Product string"
+        default "Nspire CDC probe"
+endmenu

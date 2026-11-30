@@ -1,0 +1,10 @@
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+*.o
+*.elf
+*.tns
+*.zehn
+*.log
+__pycache__/

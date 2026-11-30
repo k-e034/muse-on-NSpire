@@ -1,0 +1,43 @@
+# Seeed Studio XIAO ESP32S3 (plain, no display): ESP32-S3R8 with 8 MB octal
+# PSRAM in the package, 8 MB quad flash, the BOOT button on GPIO0, and one
+# single-colour user LED on GPIO21 (no backend for a plain GPIO LED, so none).
+# Its USB-C is the S3's own USB-Serial-JTAG. Load last, after
+# sdkconfig.defaults. Measured on the board with esptool flash_id
+# (2026-11-27): ESP32-S3 (QFN56) rev v0.2, "Embedded PSRAM 8MB (AP_3v3)",
+# flash manufacturer c8 device 4017, 8 MB.
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_MUSE_DEVICE_MODEL_ID="muse-on-nspire-xiao-s3"
+CONFIG_MUSE_DEVICE_MODEL_NAME="Seeed XIAO ESP32S3 (Nspire link)"
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+
+CONFIG_HOMEHUB_LED_BACKEND_NONE=y
+# BOOT button, active low.
+CONFIG_HOMEHUB_BUTTON_GPIO=0
+
+# Console on the USB-Serial-JTAG for now. Presenting a USB CDC device to the
+# Nspire later takes the same USB pins, and the console then moves to UART.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=n
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# 8 MB flash. DIO rather than QIO, as the XIAO S3 1.47 overlay does.
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="8MB"
+
+# Octal PSRAM in the S3R8 package.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_MODE_QUAD=n
+CONFIG_SPIRAM_SPEED_80M=y
+
+# As on the DevKitC-1: keep the NimBLE host's allocations in PSRAM.
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
+
+# The calculator link (main/nspire_link.h): UART1 on D4 (GPIO5, to the
+# calculator's RX, dock pin 24) and D5 (GPIO6, from its TX, dock pin 23).
+CONFIG_NSPIRE_LINK=y
+CONFIG_NSPIRE_LINK_TX_GPIO=5
+CONFIG_NSPIRE_LINK_RX_GPIO=6
+CONFIG_MUSE_DEVICE_GUIDE="devices/guides/seeed-xiao-s3-nspire.md"
