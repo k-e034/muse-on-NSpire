@@ -31,8 +31,9 @@ TI-Nspire CX CAS ──ドックコネクタの UART──▶ Seeed XIAO ESP32S3
 | 24 番（電卓の RX） | D4（GPIO5） |
 | 5 番（GND） | GND |
 
-ピン番号は、電卓を裏返してコネクタを下にしたとき、左端が 1 番です。
-[hackspire](https://hackspire.org/Hardware/) の表は CX II のものですが、初代 CX CAS でも同じであることを、
+ピン番号は、電卓を裏返してコネクタを下にしたとき、**右端が 1 番**です
+（[hackspire](https://hackspire.org/Hardware/) には「左端」とありますが、実機では右端でした）。
+hackspire の表は CX II のものですが、23・24・5 番の役割が初代 CX CAS でも同じであることを、
 電卓の起動ログを読んで確かめました。通信は 115200bps、8N1 です。
 
 ## やり取りの形式
