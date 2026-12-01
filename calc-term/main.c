@@ -10,6 +10,7 @@
  *   calculator -> S3   "@I"          the user is typing: hold your output
  *                      "@U <text>"   the user's line; output may resume
  *                      "@Q"          the program is quitting
+ *                      "@A"          the last "@M" line is drawn: send the next
  * The calculator's TX also carries the OS's own log lines, so the S3 must
  * act only on lines that start with '@'.
  *
@@ -48,6 +49,13 @@ static void handle_line(char *line)
     if (strncmp(line, "@M", 2) == 0) {
         const char *text = line[2] == ' ' ? line + 3 : line + 2;
         nio_fprintf(&csl, "%s\n", text);
+        /*
+         * Drawn: the S3 may send the next line. While a line is drawn (and
+         * the screen scrolls) nothing reads the UART; lines sent meanwhile
+         * overran the FIFO and long replies lost bursts ("againhat",
+         * "jumpsr", 2026-12-01). Pacing alone didn't stop it.
+         */
+        send_line("@A", NULL);
     }
     /* anything else is ignored */
 }
@@ -80,7 +88,14 @@ int main(void)
         if (any_key_pressed()) {
             send_line("@I", NULL);
             nio_fprintf(&csl, "> ");
-            nio_fgets(input, sizeof(input), &csl);
+            /*
+             * ESC while typing ends nio_fgets with NULL. Ignoring that sent
+             * whatever was left in input and stayed in the program, so it
+             * took a second ESC to quit. ESC quits from here too; "@Q"
+             * also releases the S3's hold.
+             */
+            input[0] = 0;
+            if (!nio_fgets(input, sizeof(input), &csl)) break;
             size_t n = strlen(input);
             while (n && (input[n - 1] == '\n' || input[n - 1] == '\r')) input[--n] = 0;
             send_line("@U", input);

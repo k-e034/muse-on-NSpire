@@ -23,6 +23,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
 #include "identity.h"
@@ -52,6 +53,10 @@ static QueueHandle_t s_turns;       /* char *: the user's lines, for Muse */
 static QueueHandle_t s_req_ev;      /* req_ev_t: what the session task received */
 static volatile bool s_hold;        /* the user is typing */
 static volatile uint32_t s_gen;     /* current turn; events of older ones are dropped */
+static SemaphoreHandle_t s_ack;     /* given on "@A": the calculator drew the last line */
+
+/* An older nspire-term never acknowledges: don't stall on it. */
+#define ACK_TIMEOUT_MS 500
 
 /* ---- text for a 53-column, ASCII-only screen ------------------------------- */
 
@@ -154,11 +159,19 @@ static void tx_task(void *arg)
         char *msg = malloc(len + 5);
         if (msg) {
             int n = snprintf(msg, len + 5, "@M %s\n", line);
+            xSemaphoreTake(s_ack, 0);   /* drop a stale ack */
             for (int i = 0; i < n; i += 12) {
                 uart_write_bytes(NS_UART, msg + i, n - i < 12 ? n - i : 12);
                 vTaskDelay(pdMS_TO_TICKS(10));
             }
             free(msg);
+            /*
+             * Wait until it's drawn. Pacing alone still lost bursts in
+             * long replies: while nspire-term draws and scrolls, it doesn't
+             * read the UART, and the next line overran its FIFO
+             * (2026-12-01).
+             */
+            xSemaphoreTake(s_ack, pdMS_TO_TICKS(ACK_TIMEOUT_MS));
         }
         free(line);
     }
@@ -167,7 +180,9 @@ static void tx_task(void *arg)
 static void handle_calc_line(char *line)
 {
     if (line[0] != '@') return;     /* the OS's own log lines */
-    if (strcmp(line, "@I") == 0) {
+    if (strcmp(line, "@A") == 0) {
+        xSemaphoreGive(s_ack);
+    } else if (strcmp(line, "@I") == 0) {
         s_hold = true;
     } else if (strncmp(line, "@U", 2) == 0) {
         s_hold = false;
@@ -485,6 +500,7 @@ void nspire_link_start(void)
     }
     /* idle-high if no calculator is wired */
     gpio_set_pull_mode(CONFIG_NSPIRE_LINK_RX_GPIO, GPIO_PULLUP_ONLY);
+    s_ack = xSemaphoreCreateBinary();
     s_out = xQueueCreate(64, sizeof(char *));
     s_turns = xQueueCreate(1, sizeof(char *));
     s_req_ev = xQueueCreate(32, sizeof(req_ev_t));

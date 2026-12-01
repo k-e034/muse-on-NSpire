@@ -200,10 +200,10 @@ index 2f3f089..fdb5fd8 100644
      add_command(commands, "device.discover",
 diff --git a/esp32/main/nspire_link.c b/esp32/main/nspire_link.c
 new file mode 100644
-index 0000000..f85c4ce
+index 0000000..ad24715
 --- /dev/null
 +++ b/esp32/main/nspire_link.c
-@@ -0,0 +1,520 @@
+@@ -0,0 +1,536 @@
 +/*
 + * A TI-Nspire CX as this gadget's screen and keyboard (nspire_link.h).
 + *
@@ -229,6 +229,7 @@ index 0000000..f85c4ce
 +#include "esp_timer.h"
 +#include "freertos/FreeRTOS.h"
 +#include "freertos/queue.h"
++#include "freertos/semphr.h"
 +#include "freertos/task.h"
 +
 +#include "identity.h"
@@ -258,6 +259,10 @@ index 0000000..f85c4ce
 +static QueueHandle_t s_req_ev;      /* req_ev_t: what the session task received */
 +static volatile bool s_hold;        /* the user is typing */
 +static volatile uint32_t s_gen;     /* current turn; events of older ones are dropped */
++static SemaphoreHandle_t s_ack;     /* given on "@A": the calculator drew the last line */
++
++/* An older nspire-term never acknowledges: don't stall on it. */
++#define ACK_TIMEOUT_MS 500
 +
 +/* ---- text for a 53-column, ASCII-only screen ------------------------------- */
 +
@@ -360,11 +365,19 @@ index 0000000..f85c4ce
 +        char *msg = malloc(len + 5);
 +        if (msg) {
 +            int n = snprintf(msg, len + 5, "@M %s\n", line);
++            xSemaphoreTake(s_ack, 0);   /* drop a stale ack */
 +            for (int i = 0; i < n; i += 12) {
 +                uart_write_bytes(NS_UART, msg + i, n - i < 12 ? n - i : 12);
 +                vTaskDelay(pdMS_TO_TICKS(10));
 +            }
 +            free(msg);
++            /*
++             * Wait until it's drawn. Pacing alone still lost bursts in
++             * long replies: while nspire-term draws and scrolls, it doesn't
++             * read the UART, and the next line overran its FIFO
++             * (2026-12-01).
++             */
++            xSemaphoreTake(s_ack, pdMS_TO_TICKS(ACK_TIMEOUT_MS));
 +        }
 +        free(line);
 +    }
@@ -373,7 +386,9 @@ index 0000000..f85c4ce
 +static void handle_calc_line(char *line)
 +{
 +    if (line[0] != '@') return;     /* the OS's own log lines */
-+    if (strcmp(line, "@I") == 0) {
++    if (strcmp(line, "@A") == 0) {
++        xSemaphoreGive(s_ack);
++    } else if (strcmp(line, "@I") == 0) {
 +        s_hold = true;
 +    } else if (strncmp(line, "@U", 2) == 0) {
 +        s_hold = false;
@@ -691,6 +706,7 @@ index 0000000..f85c4ce
 +    }
 +    /* idle-high if no calculator is wired */
 +    gpio_set_pull_mode(CONFIG_NSPIRE_LINK_RX_GPIO, GPIO_PULLUP_ONLY);
++    s_ack = xSemaphoreCreateBinary();
 +    s_out = xQueueCreate(64, sizeof(char *));
 +    s_turns = xQueueCreate(1, sizeof(char *));
 +    s_req_ev = xQueueCreate(32, sizeof(req_ev_t));
@@ -726,10 +742,10 @@ index 0000000..f85c4ce
 +}
 diff --git a/esp32/main/nspire_link.h b/esp32/main/nspire_link.h
 new file mode 100644
-index 0000000..01465d2
+index 0000000..dd3faa2
 --- /dev/null
 +++ b/esp32/main/nspire_link.h
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,31 @@
 +/*
 + * A TI-Nspire CX as this gadget's screen and keyboard.
 + *
@@ -738,6 +754,7 @@ index 0000000..01465d2
 + *   calculator -> gadget   "@U <text>"  the user's line: sent to Muse as a chat turn
 + *                          "@I"         the user is typing: hold output
 + *                          "@Q"         nspire-term quit
++ *                          "@A"         the last "@M" line is drawn: send the next
 + *   gadget -> calculator   "@M <text>"  a line to show (ASCII, wrapped to the screen)
 + * The calculator's TX also carries the OS's own log lines; only '@' lines count.
 + *

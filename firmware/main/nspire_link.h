@@ -6,6 +6,7 @@
  *   calculator -> gadget   "@U <text>"  the user's line: sent to Muse as a chat turn
  *                          "@I"         the user is typing: hold output
  *                          "@Q"         nspire-term quit
+ *                          "@A"         the last "@M" line is drawn: send the next
  *   gadget -> calculator   "@M <text>"  a line to show (ASCII, wrapped to the screen)
  * The calculator's TX also carries the OS's own log lines; only '@' lines count.
  *
